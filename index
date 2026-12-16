@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sammlung</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #eaf4fc; color: #1d3b53; font-size: 18px;
+    }
+    header { background: #bfe0f7; padding: 14px 16px 0; }
+    h1 { margin: 0 0 10px; font-size: 1.4rem; }
+    .tabs { display: flex; gap: 6px; }
+    .tab {
+      flex: 1; padding: 12px 8px; border: none; cursor: pointer;
+      background: #d8ecfa; color: #1d3b53; font-size: 1rem;
+      border-radius: 12px 12px 0 0;
+    }
+    .tab.aktiv { background: #eaf4fc; font-weight: 700; }
+    main { max-width: 720px; margin: auto; padding: 16px; }
+    .seite { display: none; }
+    .seite.sichtbar { display: block; }
+    .hinweis {
+      background: #fff6d6; border-radius: 10px; padding: 10px 12px;
+      font-size: 0.95rem; margin-bottom: 14px;
+    }
+    textarea {
+      width: 100%; min-height: 120px; padding: 12px; font: inherit;
+      border: 2px solid #9ccbee; border-radius: 12px; resize: vertical;
+    }
+    .zaehler { text-align: right; font-size: 0.9rem; color: #4f7592; }
+    button.knopf {
+      background: #4a9fd8; color: #fff; border: none; border-radius: 12px;
+      padding: 12px 20px; font-size: 1rem; cursor: pointer;
+    }
+    button.knopf:disabled { opacity: 0.5; }
+    button.hell { background: #cfe6f7; color: #1d3b53; }
+    .meldung { margin-top: 12px; font-weight: 600; color: #1f7a4d; min-height: 1.5em; }
+    .leiste { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 8px;
+      box-shadow: 0 1px 3px rgba(60, 120, 170, 0.15);
+    }
+    li input[type=checkbox] { width: 26px; height: 26px; margin-top: 2px; flex-shrink: 0; }
+    .text { flex: 1; word-break: break-word; white-space: pre-wrap; }
+    .zeit { font-size: 0.8rem; color: #7a9bb5; }
+    details { margin-top: 24px; }
+    summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+    details li { background: #dcecf8; box-shadow: none; opacity: 0.85; }
+    .leer { color: #6d8ea8; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sammlung</h1>
+    <div class="tabs">
+      <button class="tab aktiv" id="tab-neu" onclick="zeige('neu')">Neuen Eintrag hinzufügen</button>
+      <button class="tab" id="tab-liste" onclick="zeige('liste')">Liste anzeigen</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Reiter 1 -->
+    <section id="seite-neu" class="seite sichtbar">
+      <div class="hinweis">Bitte keine Namen oder anderen persönlichen Angaben eingeben.</div>
+      <h2>Neuer Eintrag</h2>
+      <textarea id="text" maxlength="200" placeholder="Dein Beitrag …" oninput="zaehlen()"></textarea>
+      <div class="zaehler"><span id="anzahl">0</span> / 200</div>
+      <button class="knopf" id="sendeknopf" onclick="senden()">Absenden</button>
+      <div class="meldung" id="meldung"></div>
+    </section>
+
+    <!-- Reiter 2 -->
+    <section id="seite-liste" class="seite">
+      <div class="leiste">
+        <strong id="status"></strong>
+        <button class="knopf hell" onclick="laden()">⟳ Aktualisieren</button>
+      </div>
+      <ul id="offen"></ul>
+      <div class="leer" id="leer" style="display:none">Noch keine Einträge.</div>
+
+      <details>
+        <summary>🗑 Papierkorb (<span id="anzahl-papierkorb">0</span>)</summary>
+        <ul id="papierkorb"></ul>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    const URL_SCRIPT = "https://script.google.com/macros/s/AKfycbynBOTTRYfSP2AEAtA4mKKL-bd2eedJ9a6MFBon0F2AH9Egpy-CXmV209Ad5VZM4g7Jsw/exec";
+    const INTERVALL_MS = 5000;
+
+    let eintraege = [];
+    const lokal = {};   // id -> erledigt (noch nicht vom Server bestätigt)
+
+    function zeige(name) {
+      for (const n of ["neu", "liste"]) {
+        document.getElementById("seite-" + n).classList.toggle("sichtbar", n === name);
+        document.getElementById("tab-" + n).classList.toggle("aktiv", n === name);
+      }
+      if (name === "liste") laden();
+    }
+
+    function zaehlen() {
+      document.getElementById("anzahl").textContent =
+        document.getElementById("text").value.length;
+    }
+
+    async function senden() {
+      const feld = document.getElementById("text");
+      const knopf = document.getElementById("sendeknopf");
+      const meldung = document.getElementById("meldung");
+      const text = feld.value.trim();
+      if (!text) return;
+      knopf.disabled = true;
+      try {
+        await fetch(URL_SCRIPT, {
+          method: "POST",
+          mode: "no-cors",
+          body: new URLSearchParams({ aktion: "neu", text: text })
+        });
+        feld.value = "";
+        zaehlen();
+        meldung.style.color = "#1f7a4d";
+        meldung.textContent = "Danke, dein Beitrag wurde gesendet.";
+      } catch (e) {
+        meldung.style.color = "#b3261e";
+        meldung.textContent = "Das Senden hat nicht geklappt. Bitte versuche es noch einmal.";
+      }
+      knopf.disabled = false;
+      setTimeout(() => { meldung.textContent = ""; }, 4000);
+    }
+
+    async function laden() {
+      try {
+        const antwort = await fetch(URL_SCRIPT);
+        const daten = await antwort.json();
+        // lokale Änderungen entfernen, sobald der Server sie bestätigt
+        for (const e of daten) {
+          if (e.id in lokal && lokal[e.id] === e.erledigt) delete lokal[e.id];
+        }
+        eintraege = daten;
+        document.getElementById("status").textContent = "";
+        zeichnen();
+      } catch (e) {
+        document.getElementById("status").textContent = "Keine Verbindung";
+      }
+    }
+
+    function istErledigt(e) {
+      return e.id in lokal ? lokal[e.id] : e.erledigt;
+    }
+
+    function zeichnen() {
+      const offen = document.getElementById("offen");
+      const korb = document.getElementById("papierkorb");
+      offen.replaceChildren();
+      korb.replaceChildren();
+
+      // neueste zuerst (Reihenfolge im Sheet umdrehen)
+      const sortiert = [...eintraege].reverse();
+      let nOffen = 0, nKorb = 0;
+
+      for (const e of sortiert) {
+        const erledigt = istErledigt(e);
+        const li = document.createElement("li");
+
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = erledigt;
+        box.onchange = () => umschalten(e.id, box.checked);
+
+        const block = document.createElement("div");
+        block.className = "text";
+        const t = document.createElement("div");
+        t.textContent = e.text;            // textContent verhindert eingeschleusten Code
+        const z = document.createElement("div");
+        z.className = "zeit";
+        z.textContent = e.zeit;
+        block.append(t, z);
+
+        li.append(box, block);
+        if (erledigt) { korb.appendChild(li); nKorb++; }
+        else { offen.appendChild(li); nOffen++; }
+      }
+      document.getElementById("leer").style.display = nOffen ? "none" : "block";
+      document.getElementById("anzahl-papierkorb").textContent = nKorb;
+    }
+
+    async function umschalten(id, status) {
+      lokal[id] = status;
+      zeichnen();
+      try {
+        await fetch(URL_SCRIPT, {
+          method: "POST",
+          mode: "no-cors",
+          body: new URLSearchParams({ aktion: "erledigt", id: id, status: status })
+        });
+      } catch (e) { /* wird beim nächsten Laden korrigiert */ }
+      setTimeout(laden, 2000);
+    }
+
+    laden();
+    setInterval(() => {
+      if (document.getElementById("seite-liste").classList.contains("sichtbar")) laden();
+    }, INTERVALL_MS);
+  </script>
+</body>
+</html>
